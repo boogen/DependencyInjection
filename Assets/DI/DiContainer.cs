@@ -21,11 +21,41 @@ namespace DependencyInjection
             return Register(typeof(TService), lifetime, id, c => c.Create(typeof(TImpl)));
         }
 
+        public DiContainer RegisterInstance<TService>(TService instance, string id = null)
+        {
+            var key = new BindingKey(typeof(TService), id);
+            _bindings[key] = new Binding
+            {
+                Lifetime = ServiceLifetime.Singleton,
+                Factory = _ => instance,
+                SingletonInstance = instance
+            };
+            if (instance is IDisposable d) _disposables.Add(d);
+            return this;
+        }
+
         public DiContainer Register(Type serviceType, ServiceLifetime lifetime, string id, Func<DiContainer, object> factory)
         {
             var key = new BindingKey(serviceType, id);
             _bindings[key] = new Binding { Lifetime = lifetime, Factory = factory };
             return this;
+        }
+
+        public DiContainer CreateChildScope() => new DiContainer(this);
+
+        public T Resolve<T>(string id = null) => (T)Resolve(typeof(T), id);
+
+        public bool TryResolve<T>(out T service, string id = null)
+        {
+            var ok = TryResolve(typeof(T), id, out var obj);
+            service = ok ? (T)obj : default;
+            return ok;
+        }
+
+        public object Resolve(Type type, string id = null)
+        {
+            if (TryResolve(type, id, out var obj)) return obj;
+            throw new InvalidOperationException($"No binding found for {type.Name}{(id == null ? "" : $"#{id}")}.");
         }
 
         // Resolve
@@ -157,8 +187,8 @@ namespace DependencyInjection
         }
 
         private static IEnumerable<FieldInfo> GetInjectableFields(Type t) =>
-    t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
-     .Where(f => f.GetCustomAttribute<InjectAttribute>() != null);
+            t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            .Where(f => f.GetCustomAttribute<InjectAttribute>() != null);
 
         private static IEnumerable<PropertyInfo> GetInjectableProps(Type t) =>
             t.GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
